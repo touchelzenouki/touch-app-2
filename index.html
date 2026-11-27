@@ -900,6 +900,7 @@
   .tag{font-size:11px; font-weight:800; border-radius:999px; padding:1px 8px;}
   .tag.adm{background:var(--gold-bg); color:var(--gold-d); border:1px solid rgba(182,134,47,.4);}
   .tag.own{background:var(--navy); color:#fff;}
+  .tag.susp{background:#fdecec; color:var(--red); border:1px solid #d9a0a0;}
   .repSheetOv{position:fixed; inset:0; background:rgba(8,14,30,.55); z-index:60; display:flex; align-items:flex-end; justify-content:center;}
   .repSheetOv[hidden]{display:none;}
   .repSheet{width:100%; max-width:640px; max-height:88vh; overflow-y:auto; background:var(--bg); border-radius:26px 26px 0 0; padding:10px 18px calc(22px + env(safe-area-inset-bottom));}
@@ -1694,6 +1695,7 @@
         </div>
         <div class="rsRow" style="margin-bottom:8px;"><button type="button" onclick="rsSetBranch_()">📍 الفرع</button></div>
         <div class="rsRow" style="margin-bottom:8px;"><button type="button" onclick="rsRenameRep_()">✏️ تعديل الاسم</button></div>
+        <div class="rsRow" style="margin-bottom:8px;"><button type="button" id="rsSuspendBtn" onclick="rsToggleSuspend_()"></button></div>
         <div class="rsRow"><button type="button" class="danger" id="rsDelBtn" onclick="rsDelete_()">حذف المندوب</button></div>
       </div>
     </div>
@@ -1904,7 +1906,7 @@
   const SB_WRITE_ONLY_ = {finalizeInvoice:1, saveJard:1, saveTawrid:1,
     // الإعدادات بقت على Supabase بس (مفيش جوجل شيت خالص) — جوجل فاضل للدخول بالإيميل ورفع الصور بس
     listRepNames:1, savePrices:1, saveStaleReason:1, saveMyProfile:1, addSuggestion:1, deleteProductDescription:1, setAdProduct:1, clearAd:1,
-    addRep:1, setRepPin:1, setRepBranch:1, setRepAdmin:1, setRepSupervisors:1, deleteRep:1, addAsnaf:1, saveTarget:1, renameRep:1};
+    addRep:1, setRepPin:1, setRepBranch:1, setRepAdmin:1, setRepSupervisors:1, deleteRep:1, addAsnaf:1, saveTarget:1, renameRep:1, setRepSuspended:1};
   function callSbWrite_(action, args, attempt){
     return fetch(SB_RPC_URL_, {
       method: 'POST',
@@ -4124,7 +4126,7 @@
       return '<button type="button" class="repCard" onclick="openRepSheet_(' + i + ')">' +
         '<span class="av' + (r.isAdmin ? ' adm' : '') + '">' + escapeHtml(String(r.name || '?').trim().charAt(0)) + '</span>' +
         '<span class="info">' +
-          '<span class="nm">' + escapeHtml(r.name) + (r.isProtected ? '<span class="tag own">صاحب الحساب</span>' : (r.isAdmin ? '<span class="tag adm">مشرف</span>' : '')) + '</span>' +
+          '<span class="nm">' + escapeHtml(r.name) + (r.isProtected ? '<span class="tag own">صاحب الحساب</span>' : (r.isAdmin ? '<span class="tag adm">مشرف</span>' : '')) + (r.isSuspended ? '<span class="tag susp">موقوف</span>' : '') + '</span>' +
           '<span class="sub">' + escapeHtml(r.branch || 'من غير فرع') + '</span>' +
           (supHtml ? '<span class="sups">' + supHtml + '</span>' : '') +
         '</span><span class="chev"></span></button>';
@@ -4146,6 +4148,10 @@
     adminBtn.textContent = r.isAdmin ? 'إلغاء الإشراف' : 'خليه مشرف';
     adminBtn.className = r.isAdmin ? 'danger' : '';
     adminBtn.disabled = !!r.isProtected;
+    const suspendBtn = document.getElementById('rsSuspendBtn');
+    suspendBtn.textContent = r.isSuspended ? '✅ تفعيل الحساب تاني' : '⛔ إيقاف الحساب';
+    suspendBtn.className = r.isSuspended ? '' : 'danger';
+    suspendBtn.disabled = !!r.isProtected;
     document.getElementById('rsDelBtn').disabled = !!r.isProtected;
     document.getElementById('repSheetOv').hidden = false;
   }
@@ -4197,6 +4203,19 @@
       .catch(onError);
   }
   function rsDelete_(){ const r = state.adminReps_[rsIdx_]; closeRepSheet_(); handleDeleteRep(r.email, r.name); }
+  // إيقاف/تفعيل حساب مندوب — بيوقف دخوله للتطبيق فورًا من غير ما نحذف بياناته أو فواتيره القديمة
+  function rsToggleSuspend_(){
+    const r = state.adminReps_[rsIdx_];
+    if(!r || r.isProtected) return;
+    const toSuspend = !r.isSuspended;
+    const msg = toSuspend ? ('متأكد إنك عايز توقف حساب "' + r.name + '"؟ هيتمنع من الدخول للتطبيق فورًا.') : ('تفعيل حساب "' + r.name + '" تاني؟');
+    if(!confirm(msg)) return;
+    closeRepSheet_();
+    showLoading(true);
+    callApi('setRepSuspended', [state.auth, r.email, toSuspend])
+      .then(function(){ showLoading(false); showMsg(toSuspend ? 'تم إيقاف الحساب ✔' : 'تم تفعيل الحساب ✔', 'success'); refreshRepsList(); })
+      .catch(onError);
+  }
   // تعديل اسم مندوب اتكتب غلط — السيرفر بيصحّح اسمه في كل الفواتير/التوريد/الجرد/الأهداف القديمة
   // كمان (مش بس في جدول المناديب) عشان تاريخه القديم يفضل مربوط صح بيه ومايتقسمش على اسمين
   function rsRenameRep_(){
