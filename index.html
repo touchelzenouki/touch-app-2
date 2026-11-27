@@ -1598,7 +1598,7 @@
       <div id="invoiceHistoryList"></div>
     </div>
     <div style="color:var(--muted); font-size:12.5px; text-align:center; padding:4px 8px;">
-      لو فقدت ملف إكسل فاتورة/جرد/توريد سبق سجّلته، تقدر تعيد تنزيله أو مشاركته من هنا من غير ما تسجّله تاني
+      لو فقدت ملف فاتورة/جرد/توريد سبق سجّلته، تقدر تعيد تنزيله أو مشاركته من هنا من غير ما تسجّله تاني (الجرد بيتنزّل PDF)
     </div>
   </div>
 
@@ -4029,6 +4029,16 @@
     callApi('getInvoiceDetails', [state.auth, sessionId])
       .then(async function(result){
         const opts = historyExcelOptsFromResult_(result);
+        // الجرد بالذات بيتنزّل PDF بس، مش إكسل خام — عشان محدش يقدر يعدّل في أرقامه بعد كده
+        if(result.type === 'جرد'){
+          const { blob, fileName } = await buildReportPdf_(opts);
+          showLoading(false);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = url; a.download = fileName + '.pdf';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+          return;
+        }
         const { blob, fileName } = await buildExcelBlob(opts);
         showLoading(false);
         triggerBlobDownload(blob, fileName);
