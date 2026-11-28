@@ -1518,7 +1518,7 @@
     <div class="card">
       <div class="cardTitle">رصيد الأصناف الحالي</div>
       <div id="balancesList"></div>
-      <button class="whatsapp" id="balancesExportBtn" style="margin-top:12px; width:100%;" onclick="exportBalancesExcel()">📤 تصدير إكسل</button>
+      <div class="pulseNote" id="balancesTotalQty" style="margin-top:10px;"></div>
     </div>
     <div style="color:var(--muted); font-size:12.5px; text-align:center; padding:4px 8px;">
       الرصيد = آخر جرد مسجّل + التوريد بعده − صافي المبيعات بعده (المرتجع بيتحسب لصالح الرصيد) — شاشة مشاهدة فقط
@@ -3866,8 +3866,6 @@
         }
 
         var items = data.balances || [];
-        // بنحتفظ بالبيانات اللي وصلت فعلاً عشان زرار "تصدير إكسل" يستخدمها على طول من غير أي طلب جديد للسيرفر
-        state.balancesExportData_ = { items: items, repName: data.repName || state.user.name, branch: data.branch || '' };
         var list = document.getElementById('balancesList');
         if(!items.length){
           list.innerHTML = '<div class="empty">مفيش أصناف مسجلة حاليًا</div>';
@@ -3888,46 +3886,15 @@
             );
           }).join('');
         }
+        // إجمالي عدد القطع (مش عدد الأصناف) — مجموع الأرصدة الموجبة بس (الرصيد السالب مش قطع فعلية)
+        var totalQty = items.reduce(function(s, it){ return s + Math.max(0, Number(it.balance) || 0); }, 0);
+        document.getElementById('balancesTotalQty').textContent = items.length ? ('إجمالي القطع: ' + fmt(totalQty)) : '';
 
         setView('viewBalances');
       })
       .catch(onError);
   }
 
-  // بيصدّر شاشة "أرصدتي" لملف إكسل من غير ما يعمل أي طلب جديد للسيرفر — بيستخدم نفس البيانات
-  // اللي وصلت لما الشاشة اتفتحت (state.balancesExportData_)، عشان يفضل سريع زي ما هو
-  function exportBalancesExcel(){
-    clearMsg();
-    var data = state.balancesExportData_;
-    if(!data || !data.items || !data.items.length){
-      showMsg('مفيش أرصدة لتصديرها دلوقتي', 'error');
-      return;
-    }
-    showLoading(true);
-    var rows = data.items.map(function(it){
-      return [it.name, Number(it.balance), it.hasBaseline ? 'بجرد رسمي' : 'من غير جرد رسمي'];
-    });
-    var opts = {
-      fileName: 'أرصدة - ' + data.repName + (data.branch ? ' - ' + data.branch : ''),
-      reportTitle: 'تقرير الأرصدة',
-      meta: [
-        ['اسم المندوب', data.repName],
-        ['الفرع', data.branch || state.user.branch || '—'],
-        ['التاريخ', new Date().toLocaleDateString('ar-EG')],
-      ],
-      headers: ['اسم الصنف', 'الرصيد', 'ملاحظة'],
-      rows: rows,
-      totalsLabel: 'إجمالي عدد الأصناف',
-      totalsValue: rows.length,
-      totalsIsCurrency: false,
-    };
-    buildExcelBlob(opts)
-      .then(function(r){
-        showLoading(false);
-        triggerBlobDownload(r.blob, r.fileName);
-      })
-      .catch(onError);
-  }
 
   // ============ صفحة سجل فواتيري (مشاهدة + إعادة تنزيل/مشاركة) ============
   // بتوري فواتير المندوب الحالي هو بس (بيع ومرتجع)، الأحدث الأول. لكل فاتورة زرار "تنزيل"
