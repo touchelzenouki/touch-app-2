@@ -3967,15 +3967,17 @@
   function buildJardTawridExcelOptsFromResult_(result){
     const label = result.qtyLabel || 'الكمية';
     const rows = result.items.map(it => [it['اسم الصنف'], it[label]]);
+    const meta = [
+      ['اسم المندوب', result.repName || state.user.name],
+      ['الفرع', ('branch' in result) ? (result.branch || '—') : (state.user.branch || '—')],
+      ['التاريخ', result.date],
+    ];
+    // الجرد: عدد القطع بس هو المهم، مش عدد الأصناف (ده سطر إضافي مش مطلوب في تقرير الجرد تحديدًا)
+    if(result.type !== 'جرد') meta.push(['عدد الأصناف', result.items.length]);
     return {
       fileName: result.type + ' - ' + safeDateForFile(result.date) + ' - ' + (result.repName || state.user.name),
       reportTitle: 'تقرير ' + result.type,
-      meta: [
-        ['اسم المندوب', result.repName || state.user.name],
-        ['الفرع', ('branch' in result) ? (result.branch || '—') : (state.user.branch || '—')],
-        ['التاريخ', result.date],
-        ['عدد الأصناف', result.items.length],
-      ],
+      meta: meta,
       headers: ['اسم الصنف', label],
       rows: rows,
       totalsLabel: 'إجمالي ' + label,
@@ -4963,7 +4965,6 @@
         ['اسم المندوب', repName],
         ['الفرع', state.user.branch || '—'],
         ['التاريخ', date],
-        ['عدد الأصناف', state.jardItems.length],
       ],
       headers: ['اسم الصنف', 'العدد'],
       rows: rows,
