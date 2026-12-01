@@ -1547,6 +1547,7 @@
       <div class="pulseNote" id="rtSummaryNote" style="margin:0;"></div>
     </div>
     <div class="rtSum" id="rtSum"></div>
+    <button class="whatsapp" style="width:100%;" onclick="downloadRepsTargetsExcel()">📥 تنزيل إكسل</button>
     <div id="rtList"></div>
     <div style="color:var(--muted); font-size:12.5px; text-align:center; padding:4px 8px; line-height:1.8;">
       الصافي = البيع − المرتجع (رجوع البضاعة للشركة مش بيتخصم) · النسبة = الصافي ÷ التارجت<br>
@@ -3241,8 +3242,46 @@
           const p = mk.split('-');
           return '<option value="' + mk + '"' + (mk === d.monthKey ? ' selected' : '') + '>' + EVAL_MONTHS_AR_[Number(p[1]) - 1] + ' ' + p[0] + '</option>';
         }).join('');
+        state.rtExportData_ = d;
         renderRepsTargets_(d);
         setView('viewRepsTargets');
+      })
+      .catch(onError);
+  }
+
+  function repsTargetsExcelOpts_(){
+    const d = state.rtExportData_ || {};
+    const T = d.totals || {};
+    const rows = (d.rows || []).map(function(r){
+      const hasT = r.target != null && Number(r.target) > 0;
+      return [r.name, (r.branches || []).join('، ') || '—', Number(r.net) || 0,
+        hasT ? Number(r.target) : '—', hasT ? Number(r.pct) : '—', Number(r.ret) || 0, r.days];
+    });
+    const p = String(d.monthKey || '').split('-');
+    const monthLabel = p.length === 2 ? (EVAL_MONTHS_AR_[Number(p[1]) - 1] + ' ' + p[0]) : (d.monthKey || '');
+    return {
+      fileName: 'مبيعات وتارجت المناديب - ' + monthLabel,
+      reportTitle: 'تقرير مبيعات وتارجت المناديب',
+      meta: [['الشهر', monthLabel]],
+      headers: ['المندوب', 'الفرع', 'الصافي', 'التارجت', 'نسبة التحقيق %', 'المرتجع', 'أيام البيع'],
+      rows: rows,
+      totalsLabel: 'صافي مبيعات المناديب',
+      totalsValue: Number(T.net) || 0,
+      totalsExtra: T.target ? [{ label: 'إجمالي التارجت', value: Number(T.target) || 0 }] : [],
+    };
+  }
+
+  function downloadRepsTargetsExcel(){
+    clearMsg();
+    if(!state.rtExportData_ || !state.rtExportData_.rows || !state.rtExportData_.rows.length){
+      showMsg('مفيش بيانات لتصديرها دلوقتي', 'error');
+      return;
+    }
+    showLoading(true);
+    buildExcelBlob(repsTargetsExcelOpts_())
+      .then(function(r){
+        showLoading(false);
+        triggerBlobDownload(r.blob, r.fileName);
       })
       .catch(onError);
   }
