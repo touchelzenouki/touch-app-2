@@ -1452,6 +1452,7 @@
     <div class="card">
       <div class="cardTitle">مبيعات الأصناف (الأكتر مبيعًا فوق)</div>
       <div id="itemSalesList"></div>
+      <button class="whatsapp" style="margin-top:12px; width:100%;" onclick="downloadItemSalesExcel()">📥 تنزيل إكسل</button>
     </div>
   </div>
 
@@ -3707,17 +3708,18 @@
     callApi('bootstrapItemSalesReport', [state.auth, repName || '', monthKey || ''])
       .then(function(data){
         showLoading(false);
-        state_itemSalesRepName_ = data.repName;
+        state_itemSalesRepName_ = data.isAll ? '__all__' : data.repName;
         document.getElementById('pageSub').textContent = data.repName || state.user.name;
 
         var pickerCard = document.getElementById('itemSalesRepPickerCard');
         if(data.reps && data.reps.length){
           pickerCard.hidden = false;
           var sel = document.getElementById('itemSalesRepSelect');
-          sel.innerHTML = data.reps.map(function(r){
-            var sel2 = (r === data.repName) ? ' selected' : '';
-            return '<option value="' + escapeHtml(r) + '"' + sel2 + '>' + escapeHtml(r) + '</option>';
-          }).join('');
+          sel.innerHTML = '<option value="__all__"' + (data.isAll ? ' selected' : '') + '>كل المناديب</option>' +
+            data.reps.map(function(r){
+              var sel2 = (!data.isAll && r === data.repName) ? ' selected' : '';
+              return '<option value="' + escapeHtml(r) + '"' + sel2 + '>' + escapeHtml(r) + '</option>';
+            }).join('');
         } else {
           pickerCard.hidden = true;
         }
@@ -3733,8 +3735,48 @@
         document.getElementById('itemSalesTotalQty').textContent = fmt(data.totals.netQty);
         document.getElementById('itemSalesTotalValue').textContent = fmt(data.totals.value);
 
+        // نخزّن آخر بيانات اتحمّلت عشان زرار "تنزيل إكسل" يستخدمها من غير ما يطلب من السيرفر تاني
+        state.itemSalesExportData_ = { items: data.items, repName: data.repName, monthKey: data.monthKey, totals: data.totals };
+
         renderItemSalesList(data.items);
         setView('viewItemSales');
+      })
+      .catch(onError);
+  }
+
+  function itemSalesExcelOpts_(){
+    var data = state.itemSalesExportData_;
+    var rows = (data.items || []).map(function(it){
+      return [it.code || '—', it.name, it.soldQty, it.returnedQty, it.netQty, it.value, it.salesCount, it.lastSaleDate || '—'];
+    });
+    var p = String(data.monthKey || '').split('-');
+    var monthLabel = p.length === 2 ? (p[1] + '/' + p[0]) : (data.monthKey || '');
+    return {
+      fileName: 'مبيعات الأصناف - ' + monthLabel + ' - ' + (data.repName || state.user.name),
+      reportTitle: 'تقرير مبيعات الأصناف الشهرية',
+      meta: [
+        ['المندوب', data.repName || state.user.name],
+        ['الشهر', monthLabel],
+      ],
+      headers: ['الكود', 'اسم الصنف', 'المباع', 'المرتجع', 'صافي الكمية', 'القيمة', 'عدد عمليات البيع', 'آخر بيع'],
+      rows: rows,
+      totalsLabel: 'إجمالي القيمة',
+      totalsValue: Number(data.totals && data.totals.value) || 0,
+      totalsExtra: [{ label: 'إجمالي صافي الكمية', value: Number(data.totals && data.totals.netQty) || 0, isCurrency: false }],
+    };
+  }
+
+  function downloadItemSalesExcel(){
+    clearMsg();
+    if(!state.itemSalesExportData_ || !state.itemSalesExportData_.items || !state.itemSalesExportData_.items.length){
+      showMsg('مفيش بيانات لتصديرها دلوقتي', 'error');
+      return;
+    }
+    showLoading(true);
+    buildExcelBlob(itemSalesExcelOpts_())
+      .then(function(r){
+        showLoading(false);
+        triggerBlobDownload(r.blob, r.fileName);
       })
       .catch(onError);
   }
